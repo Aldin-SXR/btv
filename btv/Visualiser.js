@@ -1467,3 +1467,496 @@ btv.Visualiser.prototype.redrawNodeRec = function(node) {
     this.redrawNodeRec(node.getLeft());
     this.redrawNodeRec(node.getRight());
 }
+
+
+////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////
+
+
+
+/**
+ * @class Visualiser that animates a balanced search tree step by step.
+ * Keys slide from their previous places to the new ones, then the step is shown with its description.
+ * A searched key is shown as a token above the node it is compared with.
+ *
+ * @constructor
+ * @abstract
+ * @param {jsgl.Panel} panel
+ * @extends btv.Visualiser
+ */
+btv.StepVisualiser = function(panel) {
+    btv.Visualiser.call(this, panel);
+
+    this.topMargin = 2.4*this.circleRadius;
+    this.bottomMargin = 40;
+    this.sideMargin = 20;
+
+    this.scene = null;
+
+    this.highlightFill = new jsgl.fill.SolidFill();
+    this.highlightFill.setColor("#ffe08a");
+
+    this.tokenFill = new jsgl.fill.SolidFill();
+    this.tokenFill.setColor("#ffffff");
+
+    this.redColor = "#c62828";
+}
+btv.StepVisualiser.jsglExtend(btv.Visualiser);
+
+btv.StepVisualiser.prototype.animateDrawStep = function(snapshot, message) {
+    var visualiser = this;
+    var tmp = {};
+
+    var mover = new jsgl.util.Animator();
+    mover.setFps(this.animationFPS);
+    this.animation.add(mover);
+
+    mover.addStartListener(function() {
+        tmp.scene = visualiser.layout(snapshot);
+        tmp.move = visualiser.startMove(visualiser.scene, tmp.scene, message);
+        mover.setDuration(tmp.move.duration);
+    });
+
+    mover.addStepListener(function(t) {
+        visualiser.stepMove(tmp.move, t);
+    });
+
+    var holder = new jsgl.util.Animator();
+    this.animation.add(holder);
+
+    holder.addStartListener(function() {
+        holder.setDuration(visualiser.stepDuration);
+        visualiser.drawScene(tmp.scene, message);
+    });
+}
+
+btv.StepVisualiser.prototype.redrawTree = function(tree) {
+    this.drawScene(this.layout(tree.toObject()), "");
+}
+
+/**
+ * Draws the keys and edges at their previous places and returns what has to move.
+ *
+ * @private
+ */
+btv.StepVisualiser.prototype.startMove = function(from, to, message) {
+    var previous = {};
+    var i;
+
+    if(from !== null) {
+        for(i = 0; i < from.items.length; i++) {
+            previous[from.items[i].id] = from.items[i];
+        }
+        if(from.token !== null) {
+            previous[from.token.id] = from.token;
+        }
+    }
+
+    var items = to.token === null ? to.items : to.items.concat([to.token]);
+    var entries = [];
+    var distance = 0;
+
+    for(i = 0; i < items.length; i++) {
+        var start = previous[items[i].id] || items[i];
+        distance = Math.max(distance, Math.sqrt((items[i].x - start.x)*(items[i].x - start.x) + (items[i].y - start.y)*(items[i].y - start.y)));
+        entries.push({item: items[i], from: start});
+    }
+
+    if(distance <= 0.5) {
+        return {entries: [], lines: [], duration: 1};
+    }
+
+    this.panel.clear();
+    this.addMessage(message);
+
+    for(i = 0; i < entries.length; i++) {
+        var item = entries[i].item;
+        entries[i].element = item === to.token ? this.createToken(item) : this.createItem(item, to);
+        this.panel.addElement(entries[i].element);
+    }
+
+    var lines = [];
+    for(i = 0; i < to.edges.length; i++) {
+        lines.push({edge: to.edges[i], line: this.addLine(to.edges[i])});
+    }
+
+    var move = {entries: entries, lines: lines, duration: distance/this.moveSpeed};
+    this.stepMove(move, 0);
+    return move;
+}
+
+/**
+ * Places the moving keys and their edges at time t of the move.
+ *
+ * @private
+ * @param {Object} move
+ * @param {Number} t From 0 to 1.
+ */
+btv.StepVisualiser.prototype.stepMove = function(move, t) {
+    var current = {};
+    var i;
+
+    for(i = 0; i < move.entries.length; i++) {
+        var e = move.entries[i];
+        var location = new jsgl.Vector2D(e.from.x + t*(e.item.x - e.from.x), e.from.y + t*(e.item.y - e.from.y));
+        e.element.setLocation(location);
+        current[e.item.id] = location;
+    }
+
+    for(i = 0; i < move.lines.length; i++) {
+        var edge = move.lines[i].edge;
+        var a = current[edge.from.id];
+        var b = current[edge.to.id];
+        move.lines[i].line.setStartPointXY(a.getX() + edge.fromOffset.x, a.getY() + edge.fromOffset.y);
+        move.lines[i].line.setEndPointXY(b.getX() + edge.toOffset.x, b.getY() + edge.toOffset.y);
+    }
+}
+
+btv.StepVisualiser.prototype.drawScene = function(scene, message) {
+    this.panel.clear();
+    this.addMessage(message);
+    for(var e = 0; e < scene.edges.length; e++) {
+        var edge = scene.edges[e];
+        var line = this.addLine(edge);
+        line.setStartPointXY(edge.from.x + edge.fromOffset.x, edge.from.y + edge.fromOffset.y);
+        line.setEndPointXY(edge.to.x + edge.toOffset.x, edge.to.y + edge.toOffset.y);
+    }
+
+    for(var i = 0; i < scene.items.length; i++) {
+        var element = this.createItem(scene.items[i], scene);
+        element.setLocation(new jsgl.Vector2D(scene.items[i].x, scene.items[i].y));
+        this.panel.addElement(element);
+    }
+
+    var token = scene.token;
+    if(token !== null) {
+        var tokenElement = this.createToken(token);
+        tokenElement.setLocation(new jsgl.Vector2D(token.x, token.y));
+        this.panel.addElement(tokenElement);
+
+        var sign = this.createComparisonSignElement(token.sign, new jsgl.Vector2D(token.x + 1.8*token.size, token.y));
+        this.panel.addElement(sign);
+    }
+
+    this.scene = scene;
+}
+
+/**
+ * Lays out the snapshot of a tree.
+ *
+ * @private
+ * @returns {Object} Scene: items (keys with ids and locations), token (the searched key or null) and data for drawing edges.
+ */
+btv.StepVisualiser.prototype.layout = function(snapshot) {
+    var scene = {items: [], edges: [], token: null};
+    if(snapshot === null) {
+        return scene;
+    }
+
+    var tokenAt = this.layoutTree(snapshot, scene);
+
+    var used = {};
+    for(var i = 0; i < scene.items.length; i++) {
+        var id = "k:" + scene.items[i].key;
+        while(used[id]) {
+            id += "'";
+        }
+        used[id] = true;
+        scene.items[i].id = id;
+    }
+
+    if(tokenAt !== null) {
+        scene.token = {
+            id: used["k:" + tokenAt.token.key] ? "token" : "k:" + tokenAt.token.key,
+            key: tokenAt.token.key,
+            sign: tokenAt.token.sign,
+            size: tokenAt.size,
+            x: tokenAt.x,
+            y: tokenAt.top - tokenAt.size - 4
+        };
+    }
+
+    return scene;
+}
+
+btv.StepVisualiser.prototype.levelSpacing = function(levels) {
+    return Math.min(this.verticalSpacing, (this.height - this.topMargin - this.bottomMargin - this.circleRadius) / Math.max(levels, 1));
+}
+
+btv.StepVisualiser.prototype.addMessage = function(message) {
+    var label = this.panel.createLabel();
+    label.setText(message);
+    label.setFontFamily("Arial");
+    label.setFontSize(16);
+    label.setLocationXY(this.sideMargin, this.height - this.bottomMargin/2);
+    label.setVerticalAnchor(jsgl.VerticalAnchor.MIDDLE);
+    this.panel.addElement(label);
+}
+
+/**
+ * @param {Object} edge {from, fromOffset, to, toOffset, color, weight}, offsets are relative to the items.
+ * @returns {jsgl.elements.LineElement}
+ */
+btv.StepVisualiser.prototype.addLine = function(edge) {
+    var stroke = new jsgl.stroke.SolidStroke();
+    stroke.setColor(edge.color);
+    stroke.setWeight(edge.weight);
+    var line = this.panel.createLine();
+    line.setStroke(stroke);
+    line.setZIndex(0);
+    this.panel.addElement(line);
+    return line;
+}
+
+btv.StepVisualiser.edge = function(from, fromOffsetX, fromOffsetY, to, toOffsetX, toOffsetY, color, weight) {
+    return {
+        from: from,
+        fromOffset: {x: fromOffsetX, y: fromOffsetY},
+        to: to,
+        toOffset: {x: toOffsetX, y: toOffsetY},
+        color: color,
+        weight: weight
+    };
+}
+
+btv.StepVisualiser.prototype.createLabel = function(text, size, width) {
+    var label = this.panel.createLabel();
+    label.setText(text);
+    label.setFontFamily("Arial");
+    label.setFontSize(Math.min(size, 1.6*width/String(text).length));
+    label.setLocationXY(0, 0);
+    label.setHorizontalAnchor(jsgl.HorizontalAnchor.CENTER);
+    label.setVerticalAnchor(jsgl.VerticalAnchor.MIDDLE);
+    label.setZIndex(2);
+    return label;
+}
+
+btv.StepVisualiser.prototype.createGroup = function(shape, label) {
+    var group = this.panel.createGroup();
+    group.setZIndex(btv.elements.NodeElement.zIndex);
+    group.addElement(shape);
+    group.addElement(label);
+    return group;
+}
+
+btv.StepVisualiser.prototype.createToken = function(token) {
+    var circle = this.panel.createCircle();
+    circle.setCenterLocationXY(0, 0);
+    circle.setRadius(token.size);
+    circle.setStroke(jsgl.util.clone(this.circleStroke));
+    circle.setFill(jsgl.util.clone(this.tokenFill));
+    circle.setZIndex(1);
+
+    var group = this.createGroup(circle, this.createLabel(token.key, 0.8*token.size, 1.7*token.size));
+    group.setZIndex(btv.elements.StepElement.zIndex);
+    return group;
+}
+
+/**
+ * @abstract
+ * @returns {Object} The node with the token {token, x, top, size} or null.
+ */
+btv.StepVisualiser.prototype.layoutTree = function(snapshot, scene) {
+    throw new btv.AlgorithmException("Abstract function");
+}
+
+btv.StepVisualiser.prototype.createItem = function(item, scene) {
+    throw new btv.AlgorithmException("Abstract function");
+}
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////
+
+
+
+/**
+ * @class Draws a left-leaning red-black tree, nodes are placed by their inorder rank.
+ *
+ * @constructor
+ * @param {jsgl.Panel} panel
+ * @extends btv.StepVisualiser
+ */
+btv.RedBlackVisualiser = function(panel) {
+    btv.StepVisualiser.call(this, panel);
+}
+btv.RedBlackVisualiser.jsglExtend(btv.StepVisualiser);
+
+btv.RedBlackVisualiser.prototype.layoutTree = function(root, scene) {
+    var nodes = [];
+    var levels = 0;
+    var collect = function(node, depth, parent) {
+        if(node === null) {
+            return;
+        }
+        var item = {key: node.key, red: node.red, highlighted: node.highlighted, token: node.token, depth: depth, parent: parent};
+        collect(node.left, depth + 1, item);
+        nodes.push(item);
+        levels = Math.max(levels, depth + 1);
+        collect(node.right, depth + 1, item);
+    };
+    collect(root, 0, null);
+
+    var spacing = this.levelSpacing(levels);
+    var columnWidth = (this.width - 2*this.sideMargin) / nodes.length;
+    var radius = Math.min(this.circleRadius, 0.42*columnWidth, 0.35*spacing);
+    var tokenAt = null;
+
+    for(var i = 0; i < nodes.length; i++) {
+        nodes[i].x = this.sideMargin + (i + 0.5)*columnWidth;
+        nodes[i].y = this.topMargin + radius + nodes[i].depth*spacing;
+        if(nodes[i].token !== null) {
+            tokenAt = {token: nodes[i].token, x: nodes[i].x, top: nodes[i].y - radius, size: Math.min(0.7*this.circleRadius, radius)};
+        }
+    }
+
+    scene.items = nodes;
+    scene.radius = radius;
+
+    for(var c = 0; c < nodes.length; c++) {
+        if(nodes[c].parent !== null) {
+            scene.edges.push(btv.StepVisualiser.edge(nodes[c].parent, 0, 0, nodes[c], 0, 0, nodes[c].red ? this.redColor : "#1d1b19", nodes[c].red ? 5 : 2));
+        }
+    }
+
+    return tokenAt;
+}
+
+btv.RedBlackVisualiser.prototype.createItem = function(item, scene) {
+    var stroke = jsgl.util.clone(this.circleStroke);
+    if(item.red) {
+        stroke.setColor(this.redColor);
+    }
+
+    var circle = this.panel.createCircle();
+    circle.setCenterLocationXY(0, 0);
+    circle.setRadius(scene.radius);
+    circle.setStroke(stroke);
+    circle.setFill(jsgl.util.clone(item.highlighted ? this.highlightFill : this.circleFill));
+    circle.setZIndex(1);
+
+    return this.createGroup(circle, this.createLabel(item.key, 0.75*scene.radius, 1.7*scene.radius));
+}
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////
+
+
+
+/**
+ * @class Draws a 2-3 tree. Leaves are placed side by side, an internal node is centered above its children.
+ *
+ * @constructor
+ * @param {jsgl.Panel} panel
+ * @extends btv.StepVisualiser
+ */
+btv.TwoThreeVisualiser = function(panel) {
+    btv.StepVisualiser.call(this, panel);
+
+    this.leafGap = 0.5;
+
+    this.overflowFill = new jsgl.fill.SolidFill();
+    this.overflowFill.setColor("#f6c1bb");
+}
+btv.TwoThreeVisualiser.jsglExtend(btv.StepVisualiser);
+
+btv.TwoThreeVisualiser.prototype.layoutTree = function(root, scene) {
+    var nextLeft = 0;
+    var levels = 0;
+    var gap = this.leafGap;
+    var place = function(node, depth) {
+        node.depth = depth;
+        levels = Math.max(levels, depth + 1);
+        if(node.children.length === 0) {
+            node.center = nextLeft + node.keys.length/2;
+            nextLeft += node.keys.length + gap;
+            return;
+        }
+        for(var i = 0; i < node.children.length; i++) {
+            place(node.children[i], depth + 1);
+        }
+        node.center = (node.children[0].center + node.children[node.children.length - 1].center)/2;
+    };
+    place(root, 0);
+
+    var units = nextLeft - gap;
+    var spacing = this.levelSpacing(levels);
+    var keyWidth = Math.min(1.6*this.circleRadius, (this.width - 2*this.sideMargin) / units);
+    var keyHeight = Math.min(1.4*this.circleRadius, 0.5*spacing);
+    var offset = (this.width - units*keyWidth)/2;
+    var visualiser = this;
+    var tokenAt = null;
+
+    scene.nodes = [];
+    scene.keyWidth = keyWidth;
+    scene.keyHeight = keyHeight;
+    scene.spacing = spacing;
+
+    var collect = function(node) {
+        node.left = offset + (node.center - node.keys.length/2)*keyWidth;
+        node.top = visualiser.topMargin + node.depth*spacing;
+        node.x = offset + node.center*keyWidth;
+        node.items = [];
+        scene.nodes.push(node);
+
+        if(node.token !== null) {
+            tokenAt = {token: node.token, x: node.x, top: node.top, size: Math.min(0.7*visualiser.circleRadius, 0.45*keyWidth)};
+        }
+
+        for(var i = 0; i < node.children.length; i++) {
+            if(i > 0) {
+                visualiser.addKeyItem(scene, node, i - 1);
+            }
+            collect(node.children[i]);
+        }
+        for(var k = node.children.length === 0 ? 0 : node.keys.length; k < node.keys.length; k++) {
+            visualiser.addKeyItem(scene, node, k);
+        }
+    };
+    collect(root);
+
+    var w = keyWidth/2;
+    var h = keyHeight/2;
+    for(var n = 0; n < scene.nodes.length; n++) {
+        var node = scene.nodes[n];
+        for(var i = 0; i < node.children.length; i++) {
+            var child = node.children[i];
+            var last = i === node.keys.length;
+            var middle = Math.floor(child.keys.length/2);
+            var even = child.keys.length % 2 === 0;
+            scene.edges.push(btv.StepVisualiser.edge(
+                node.items[last ? i - 1 : i], last ? w : -w, h,
+                child.items[even ? middle - 1 : middle], even ? w : 0, -h,
+                "#1d1b19", 2));
+        }
+    }
+
+    return tokenAt;
+}
+
+btv.TwoThreeVisualiser.prototype.addKeyItem = function(scene, node, k) {
+    node.items[k] = {
+        key: node.keys[k],
+        fill: node.keys.length > 2 ? this.overflowFill : node.highlighted ? this.highlightFill : this.circleFill,
+        x: node.left + (k + 0.5)*scene.keyWidth,
+        y: node.top + scene.keyHeight/2
+    };
+    scene.items.push(node.items[k]);
+}
+
+btv.TwoThreeVisualiser.prototype.createItem = function(item, scene) {
+    var cell = this.panel.createRectangle();
+    cell.setLocationXY(0, 0);
+    cell.setSizeWH(scene.keyWidth, scene.keyHeight);
+    cell.setHorizontalAnchor(jsgl.HorizontalAnchor.CENTER);
+    cell.setVerticalAnchor(jsgl.VerticalAnchor.MIDDLE);
+    cell.setStroke(jsgl.util.clone(this.circleStroke));
+    cell.setFill(jsgl.util.clone(item.fill));
+    cell.setZIndex(1);
+
+    return this.createGroup(cell, this.createLabel(item.key, Math.min(0.5*scene.keyWidth, 0.6*scene.keyHeight), 0.9*scene.keyWidth));
+}

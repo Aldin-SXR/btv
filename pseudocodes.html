@@ -36,6 +36,12 @@
                 <li>
                     <a href="binary-search-tree.html" shape="rect">Binary Search Tree</a>
                 </li>
+                <li>
+                    <a href="two-three-tree.html" shape="rect">2-3 Tree</a>
+                </li>
+                <li>
+                    <a href="red-black-tree.html" shape="rect">Red-Black Tree</a>
+                </li>
                 <li id="current">
                     <a href="pseudocodes.html" shape="rect">Pseudocodes</a>
                 </li>
@@ -84,6 +90,25 @@
                                         <li><a href="#to_postorder_array">To post-order array</a></li>
                                     </ul>
                                 </li>                                
+                                <li><a href="#two_three_tree">2-3 tree</a>
+                                    <ul>
+                                        <li><a href="#tt_node">2-3 tree node</a></li>
+                                        <li><a href="#tt_find">Find</a></li>
+                                        <li><a href="#tt_insert">Insert</a></li>
+                                        <li><a href="#tt_delete">Delete</a></li>
+                                    </ul>
+                                </li>
+                                <li><a href="#red_black_tree">Left-leaning red-black tree</a>
+                                    <ul>
+                                        <li><a href="#rb_node">Node, rotations and color flip</a></li>
+                                        <li><a href="#rb_find">Find</a></li>
+                                        <li><a href="#rb_insert">Insert</a></li>
+                                        <li><a href="#rb_delete_helpers">Move red left/right and balance</a></li>
+                                        <li><a href="#rb_delete_min">Delete min</a></li>
+                                        <li><a href="#rb_delete_max">Delete max</a></li>
+                                        <li><a href="#rb_delete">Delete</a></li>
+                                    </ul>
+                                </li>
                             </ul>
                         </div>
 
@@ -93,7 +118,8 @@
                                 A little of a theory.
                                 There are <strong>definitions</strong> of used data structures 
                                 (<a href="#binary_tree">Binary Tree</a>, <a href="#binary_heap">Binary Heap</a>,
-                                <a href="#binary_heap">Priority Queue</a>, <a href="#binary_search_tree">Binary Search Tree</a>)
+                                <a href="#binary_heap">Priority Queue</a>, <a href="#binary_search_tree">Binary Search Tree</a>,
+                                <a href="#two_three_tree">2-3 Tree</a>, <a href="#red_black_tree">Left-leaning Red-Black Tree</a>)
                                 and <em>simplified actually used</em> <strong>codes</strong> of algorithms.
                                 <br/>
                                 Binary Tree Visualiser is written in <strong>JavaScript</strong>, so these codes are also written in JavaScript syntax.
@@ -1015,6 +1041,520 @@ function toPostorderArrayRec(node, array) {
                                 </div>
 
                             </div>  
+
+                            <div class="subsection">
+                                <h2 id="two_three_tree" class="anchor">2-3 Tree</h2>
+                                <p>
+                                    A <strong>2-3 search tree</strong> is either empty or made of <em>2-nodes</em> (one key, two children)
+                                    and <em>3-nodes</em> (two keys, three children), where the keys of each subtree lie between the keys of its parent that surround it.
+                                    A 2-3 tree is <em>perfectly balanced</em>: every path from the root to a leaf has the same length,
+                                    so search and insert take at most lg&nbsp;n steps.<a href="https://algs4.cs.princeton.edu/33balanced/" class="reference">Sedgewick &amp; Wayne</a>
+                                </p>
+
+                                <div class="subsection">
+                                    <h3 id="tt_node" class="anchor">2-3 Tree Node</h3>
+                                    <p>
+                                        A node keeps its keys and children in arrays. During insertion and deletion a node may temporarily hold three keys (a <em>temporary 4-node</em>).
+                                    </p>
+                                    <pre class="prettyprint">
+function TwoThreeNode(keys, children) {
+    this.keys = keys;           // 1 or 2 sorted keys (3 in a temporary 4-node)
+    this.children = children;   // empty for a leaf, otherwise keys.length + 1 children
+}
+
+function isLeaf(node) {
+    return node.children.length == 0;
+}
+
+/**
+ * Index of the child where the key belongs.
+ */
+function childIndex(node, key) {
+    var i = 0;
+    while(i &lt; node.keys.length &amp;&amp; key &gt; node.keys[i]) {
+        i++;
+    }
+    return i;
+}</pre>
+                                </div>
+
+                                <div class="subsection">
+                                    <h3 id="tt_find" class="anchor">Find</h3>
+                                    <p>
+                                        Search compares the key with the keys of a node and continues in the child between the two surrounding keys until the key is found or a leaf is passed.
+                                    </p>
+                                    <pre class="prettyprint">
+/**
+ * @param {TwoThreeTree} tree
+ * @param {Number} key
+ * @return {TwoThreeNode}
+ */
+function find(tree, key) {
+    var node = tree.root;
+    while(node != null) {
+        if(node.keys.indexOf(key) != -1) {
+            return node; // found
+        }
+        node = isLeaf(node) ? null : node.children[childIndex(node, key)];
+    }
+    return null; // not found
+}</pre>
+                                </div>
+
+                                <div class="subsection">
+                                    <h3 id="tt_insert" class="anchor">Insert</h3>
+                                    <p>
+                                        Insert searches down to a leaf and adds the key there. A 2-node becomes a 3-node. A 3-node becomes a temporary 4-node, which is split into two 2-nodes with its middle key moved up to the parent. Splitting may continue up the tree; splitting the root is the only way the height grows.
+                                    </p>
+                                    <pre class="prettyprint">
+/**
+ * @param {TwoThreeTree} tree
+ * @param {Number} key
+ */
+function insert(tree, key) {
+    if(tree.root == null) { // empty tree
+        tree.root = new TwoThreeNode([key], []);
+        return;
+    }
+
+    // search down to a leaf, remember the path
+    var path = [];
+    var node = tree.root;
+    while(!isLeaf(node)) {
+        if(node.keys.indexOf(key) != -1) {
+            return; // already in the tree
+        }
+        path.push(node);
+        node = node.children[childIndex(node, key)];
+    }
+    if(node.keys.indexOf(key) != -1) {
+        return; // already in the tree
+    }
+
+    // 2-node becomes a 3-node, 3-node becomes a temporary 4-node
+    node.keys.splice(childIndex(node, key), 0, key);
+
+    // split temporary 4-nodes on the way up
+    while(node != null &amp;&amp; node.keys.length == 3) {
+        var parent = path.length &gt; 0 ? path.pop() : null;
+        split(tree, node, parent);
+        node = parent;
+    }
+}
+
+/**
+ * Splits a temporary 4-node into two 2-nodes and moves its middle key up.
+ *
+ * @param {TwoThreeTree} tree
+ * @param {TwoThreeNode} node
+ * @param {TwoThreeNode} parent Null if node is the root.
+ */
+function split(tree, node, parent) {
+    var left = new TwoThreeNode([node.keys[0]], node.children.slice(0, 2));
+    var right = new TwoThreeNode([node.keys[2]], node.children.slice(2, 4));
+    var middle = node.keys[1];
+
+    if(parent == null) { // new root, the height grows
+        tree.root = new TwoThreeNode([middle], [left, right]);
+        return;
+    }
+
+    var i = parent.children.indexOf(node);
+    parent.keys.splice(i, 0, middle);
+    parent.children.splice(i, 1, left, right);
+}</pre>
+                                </div>
+
+                                <div class="subsection">
+                                    <h3 id="tt_delete" class="anchor">Delete</h3>
+                                    <p>
+                                        On the way down the search never enters a 2-node: the child borrows a key from a sibling 3-node through the parent, or it is merged with a sibling 2-node and the parent key between them into a temporary 4-node. The key is then removed from a leaf (an internal key is first replaced with its successor). Temporary 4-nodes are split on the way back up. Merging the only key of the root shrinks the height.
+                                    </p>
+                                    <pre class="prettyprint">
+/**
+ * @param {TwoThreeTree} tree
+ * @param {Number} key The key has to be in the tree.
+ */
+function remove(tree, key) {
+    removeRec(tree, tree.root, key);
+
+    if(tree.root.keys.length == 0) {
+        tree.root = null; // the last key was removed
+    } else if(tree.root.keys.length == 3) {
+        split(tree, tree.root, null);
+    }
+}
+
+/**
+ * Never descends into a 2-node, so a key can be removed from a leaf directly.
+ *
+ * @param {TwoThreeTree} tree
+ * @param {TwoThreeNode} node
+ * @param {Number} key
+ */
+function removeRec(tree, node, key) {
+    var j, c;
+
+    while(true) {
+        if(isLeaf(node)) {
+            node.keys.splice(node.keys.indexOf(key), 1);
+            return;
+        }
+
+        j = node.keys.indexOf(key);
+        c = j == -1 ? childIndex(node, key) : j + 1; // key found: continue to its right subtree
+
+        if(node.children[c].keys.length &gt; 1) {
+            break; // child is not a 2-node
+        }
+
+        fixChild(node, c); // may move the key, so look for it again
+
+        if(node == tree.root &amp;&amp; node.keys.length == 0) { // the height shrinks
+            tree.root = node.children[0];
+            node = tree.root;
+        }
+    }
+
+    var child = node.children[c];
+    if(j == -1) {
+        removeRec(tree, child, key);
+    } else { // replace the key with its successor and remove the successor
+        var successor = child;
+        while(!isLeaf(successor)) {
+            successor = successor.children[0];
+        }
+        node.keys[j] = successor.keys[0];
+        removeRec(tree, child, node.keys[j]);
+    }
+
+    if(child.keys.length == 3) {
+        split(tree, child, node);
+    }
+}
+
+/**
+ * Turns the 2-node child at index c into a 3-node or a temporary 4-node.
+ *
+ * @param {TwoThreeNode} node
+ * @param {Number} c
+ */
+function fixChild(node, c) {
+    var child = node.children[c];
+    var left = c &gt; 0 ? node.children[c - 1] : null;
+    var right = c &lt; node.children.length - 1 ? node.children[c + 1] : null;
+
+    if(right != null &amp;&amp; right.keys.length &gt; 1) { // borrow from the right sibling
+        child.keys.push(node.keys[c]);
+        node.keys[c] = right.keys.shift();
+        if(!isLeaf(right)) {
+            child.children.push(right.children.shift());
+        }
+    } else if(left != null &amp;&amp; left.keys.length &gt; 1) { // borrow from the left sibling
+        child.keys.unshift(node.keys[c - 1]);
+        node.keys[c - 1] = left.keys.pop();
+        if(!isLeaf(left)) {
+            child.children.unshift(left.children.pop());
+        }
+    } else { // merge with a 2-node sibling and the key between them
+        var i = right != null ? c : c - 1;
+        var a = node.children[i];
+        var b = node.children[i + 1];
+        var merged = new TwoThreeNode(a.keys.concat([node.keys[i]], b.keys), a.children.concat(b.children));
+        node.keys.splice(i, 1);
+        node.children.splice(i, 2, merged);
+    }
+}</pre>
+                                </div>
+
+                            </div>
+
+                            <div class="subsection">
+                                <h2 id="red_black_tree" class="anchor">Left-leaning Red-Black Tree</h2>
+                                <p>
+                                    A <strong>left-leaning red-black tree</strong> (LLRB) is a binary search tree that represents a 2-3 tree:
+                                    a <em>red link</em> joins two nodes into a 3-node, <em>black links</em> are the links of the 2-3 tree.
+                                    Red links lean left, no node has two red links and every path from the root to a null link has the same number of black links.
+                                    The height is at most 2&nbsp;lg&nbsp;n.<a href="https://algs4.cs.princeton.edu/33balanced/" class="reference">Sedgewick &amp; Wayne</a>
+                                </p>
+
+                                <div class="subsection">
+                                    <h3 id="rb_node" class="anchor">Node, Rotations and Color Flip</h3>
+                                    <p>
+                                        The color of a node is the color of the link from its parent. Rotations and the color flip are the only operations that change the structure; they keep the search order and the black balance.
+                                    </p>
+                                    <pre class="prettyprint">
+function RedBlackNode(key) {
+    this.key = key;
+    this.left = null;
+    this.right = null;
+    this.red = true; // color of the link from the parent
+}
+
+function isRed(node) {
+    return node != null &amp;&amp; node.red;
+}
+
+function rotateLeft(h) {
+    var x = h.right;
+    h.right = x.left;
+    x.left = h;
+    x.red = h.red;
+    h.red = true;
+    return x;
+}
+
+function rotateRight(h) {
+    var x = h.left;
+    h.left = x.right;
+    x.right = h;
+    x.red = h.red;
+    h.red = true;
+    return x;
+}
+
+function flipColors(h) {
+    h.red = !h.red;
+    h.left.red = !h.left.red;
+    h.right.red = !h.right.red;
+}</pre>
+                                </div>
+
+                                <div class="subsection">
+                                    <h3 id="rb_find" class="anchor">Find</h3>
+                                    <p>
+                                        Search is the same as in a binary search tree; colors are ignored.
+                                    </p>
+                                    <pre class="prettyprint">
+/**
+ * @param {RedBlackTree} tree
+ * @param {Number} key
+ * @return {RedBlackNode}
+ */
+function find(tree, key) {
+    var h = tree.root;
+    while(h != null) {
+        if(key &lt; h.key) {
+            h = h.left;
+        } else if(key &gt; h.key) {
+            h = h.right;
+        } else {
+            return h; // found
+        }
+    }
+    return null; // not found
+}</pre>
+                                </div>
+
+                                <div class="subsection">
+                                    <h3 id="rb_insert" class="anchor">Insert</h3>
+                                    <p>
+                                        A new key is always attached with a red link. On the way up a right-leaning red link is rotated left, two red links in a row are rotated right, and a node with two red children has its colors flipped (the 2-3 tree split of a temporary 4-node).
+                                    </p>
+                                    <pre class="prettyprint">
+/**
+ * @param {RedBlackTree} tree
+ * @param {Number} key
+ */
+function insert(tree, key) {
+    tree.root = insertRec(tree.root, key);
+    tree.root.red = false;
+}
+
+/**
+ * @param {RedBlackNode} h
+ * @param {Number} key
+ * @return {RedBlackNode} New root of the subtree.
+ */
+function insertRec(h, key) {
+    if(h == null) {
+        return new RedBlackNode(key); // attach with a red link
+    }
+
+    if(key &lt; h.key) {
+        h.left = insertRec(h.left, key);
+    } else if(key &gt; h.key) {
+        h.right = insertRec(h.right, key);
+    } // equal key: already in the tree
+
+    if(isRed(h.right) &amp;&amp; !isRed(h.left)) {
+        h = rotateLeft(h);
+    }
+    if(isRed(h.left) &amp;&amp; isRed(h.left.left)) {
+        h = rotateRight(h);
+    }
+    if(isRed(h.left) &amp;&amp; isRed(h.right)) {
+        flipColors(h);
+    }
+    return h;
+}</pre>
+                                </div>
+
+                                <div class="subsection">
+                                    <h3 id="rb_delete_helpers" class="anchor">Move Red Left/Right and Balance</h3>
+                                    <p>
+                                        Deletion keeps the current node from being a 2-node by pushing a red link down. On the way up <code>balance</code> fixes what was left on the way down.
+                                    </p>
+                                    <pre class="prettyprint">
+/**
+ * Makes h.left or one of its children red.
+ */
+function moveRedLeft(h) {
+    flipColors(h);
+    if(isRed(h.right.left)) {
+        h.right = rotateRight(h.right);
+        h = rotateLeft(h);
+        flipColors(h);
+    }
+    return h;
+}
+
+/**
+ * Makes h.right or one of its children red.
+ */
+function moveRedRight(h) {
+    flipColors(h);
+    if(isRed(h.left.left)) {
+        h = rotateRight(h);
+        flipColors(h);
+    }
+    return h;
+}
+
+/**
+ * Restores the invariants on the way up.
+ */
+function balance(h) {
+    if(isRed(h.right) &amp;&amp; !isRed(h.left)) {
+        h = rotateLeft(h);
+    }
+    if(isRed(h.left) &amp;&amp; isRed(h.left.left)) {
+        h = rotateRight(h);
+    }
+    if(isRed(h.left) &amp;&amp; isRed(h.right)) {
+        flipColors(h);
+    }
+    return h;
+}</pre>
+                                </div>
+
+                                <div class="subsection">
+                                    <h3 id="rb_delete_min" class="anchor">Delete Min</h3>
+                                    <p>
+                                        Goes left and uses moveRedLeft whenever the left child is a 2-node, so the minimum is in a 3-node or a temporary 4-node and can be removed.
+                                    </p>
+                                    <pre class="prettyprint">
+/**
+ * @param {RedBlackTree} tree Not empty.
+ */
+function deleteMin(tree) {
+    if(!isRed(tree.root.left) &amp;&amp; !isRed(tree.root.right)) {
+        tree.root.red = true;
+    }
+    tree.root = deleteMinRec(tree.root);
+    if(tree.root != null) {
+        tree.root.red = false;
+    }
+}
+
+function deleteMinRec(h) {
+    if(h.left == null) {
+        return null;
+    }
+    if(!isRed(h.left) &amp;&amp; !isRed(h.left.left)) {
+        h = moveRedLeft(h);
+    }
+    h.left = deleteMinRec(h.left);
+    return balance(h);
+}</pre>
+                                </div>
+
+                                <div class="subsection">
+                                    <h3 id="rb_delete_max" class="anchor">Delete Max</h3>
+                                    <p>
+                                        A mirror image of delete min, but a red left link has to be rotated right first because red links lean left.
+                                    </p>
+                                    <pre class="prettyprint">
+/**
+ * @param {RedBlackTree} tree Not empty.
+ */
+function deleteMax(tree) {
+    if(!isRed(tree.root.left) &amp;&amp; !isRed(tree.root.right)) {
+        tree.root.red = true;
+    }
+    tree.root = deleteMaxRec(tree.root);
+    if(tree.root != null) {
+        tree.root.red = false;
+    }
+}
+
+function deleteMaxRec(h) {
+    if(isRed(h.left)) {
+        h = rotateRight(h);
+    }
+    if(h.right == null) {
+        return null;
+    }
+    if(!isRed(h.right) &amp;&amp; !isRed(h.right.left)) {
+        h = moveRedRight(h);
+    }
+    h.right = deleteMaxRec(h.right);
+    return balance(h);
+}</pre>
+                                </div>
+
+                                <div class="subsection">
+                                    <h3 id="rb_delete" class="anchor">Delete</h3>
+                                    <p>
+                                        Combines both: going left as in delete min, going right as in delete max. A key found in an internal node is replaced with its successor, which is then removed with delete min of the right subtree.
+                                    </p>
+                                    <pre class="prettyprint">
+/**
+ * @param {RedBlackTree} tree
+ * @param {Number} key The key has to be in the tree.
+ */
+function remove(tree, key) {
+    if(!isRed(tree.root.left) &amp;&amp; !isRed(tree.root.right)) {
+        tree.root.red = true;
+    }
+    tree.root = removeRec(tree.root, key);
+    if(tree.root != null) {
+        tree.root.red = false;
+    }
+}
+
+function removeRec(h, key) {
+    if(key &lt; h.key) {
+        if(!isRed(h.left) &amp;&amp; !isRed(h.left.left)) {
+            h = moveRedLeft(h);
+        }
+        h.left = removeRec(h.left, key);
+    } else {
+        if(isRed(h.left)) {
+            h = rotateRight(h);
+        }
+        if(key == h.key &amp;&amp; h.right == null) {
+            return null;
+        }
+        if(!isRed(h.right) &amp;&amp; !isRed(h.right.left)) {
+            h = moveRedRight(h);
+        }
+        if(key == h.key) { // replace with the successor and remove the successor
+            var successor = h.right;
+            while(successor.left != null) {
+                successor = successor.left;
+            }
+            h.key = successor.key;
+            h.right = deleteMinRec(h.right);
+        } else {
+            h.right = removeRec(h.right, key);
+        }
+    }
+    return balance(h);
+}</pre>
+                                </div>
+
+                            </div>
                         </div>
                         <div class="clear"></div> 
                     </div>  

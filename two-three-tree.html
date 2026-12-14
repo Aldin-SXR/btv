@@ -1,0 +1,148 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+    <head>
+        <title>BinaryTreeVisualiser - 2-3 Tree</title>
+        <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+        <meta name="title" content="Web site" />
+        <meta name="description" content="Site description here" />
+        <meta name="keywords" content="keywords here" />
+        <meta name="language" content="en" />
+        <meta name="subject" content="Site subject here" />
+        <meta name="robots" content="All" />
+        <meta name="copyright" content="Your company" />
+        <meta name="abstract" content="Site description here" />
+        <meta name="MSSmartTagsPreventParsing" content="true" />
+
+        <!-- styles -->
+        <link id="theme" rel="stylesheet" type="text/css" href="styles/style.css" title="theme" />
+        <script type="text/javascript" src="styles/style.js"></script>
+        <link href="styles/jquery/smoothness/jquery-ui-1.10.3.custom.css" rel="stylesheet" />
+
+        <!-- third-party scripts: jQuery, jQuery UI and JSGL -->
+        <script type="text/javascript" src="btv/third-party/jsgl.js"></script>
+        <script type="text/javascript" src="btv/third-party/jquery-1.9.1.js"></script>
+        <script type="text/javascript" src="btv/third-party/jquery-ui-1.10.3.custom.js"></script>
+
+        <!-- my scripts -->
+        <script type="text/javascript" src="btv/btv.js"></script>
+        <script type="text/javascript" src="btv/Elements.js"></script>
+        <script type="text/javascript" src="btv/BinaryTree.js"></script>
+        <script type="text/javascript" src="btv/TwoThreeTree.js"></script>
+        <script type="text/javascript" src="btv/RedBlackTree.js"></script>
+        <script type="text/javascript" src="btv/Algorithms.js"></script>
+        <script type="text/javascript" src="btv/Visualiser.js"></script>
+        <script type="text/javascript" src="btv/Controllers.js"></script>
+
+    </head>
+    <body> 
+        <!-- top wrapper -->  
+        <div id="topWrapper"> 
+            <div id="topBanner"></div> 
+        </div>  
+        <div id="topnav"> 
+            <ul>
+                <li>
+                    <a href="index.html" shape="rect">Home</a>
+                </li>
+                <li>
+                    <a href="binary-heap.html" shape="rect">Binary Heap</a>
+                </li>
+                <li>
+                    <a href="binary-search-tree.html" shape="rect">Binary Search Tree</a>
+                </li>
+                <li id="current">
+                    <a href="two-three-tree.html" shape="rect">2-3 Tree</a>
+                </li>
+                <li>
+                    <a href="red-black-tree.html" shape="rect">Red-Black Tree</a>
+                </li>
+                <li>
+                    <a href="pseudocodes.html" shape="rect">Pseudocodes</a>
+                </li>
+                <li>
+                    <a href="instructions.html" shape="rect">Instructions</a>
+                </li>
+            </ul> 
+        </div>  
+        <!-- end top wrapper -->  
+        <div id="wrapper"> 
+            <div id="container"> 
+                <!--  content -->  
+                <div id="content"> 
+                    <div style="margin-top:20px;">   
+                        <div class="clear"></div>
+
+                        <h1 id="two_three_tree" class="anchor">2-3 Tree</h1>
+
+                        <div id="controlDiv"></div>
+                        <div id="drawDiv"></div>
+
+                        <script type="text/javascript">
+                            var c = new btv.TwoThreeTreeController(document.getElementById("controlDiv"), document.getElementById("drawDiv"));            
+                        </script>
+
+                        <div class="clear"></div>
+
+                        <div class="subsection">
+                            <h2 id="graphic_elements" class="anchor left_clear">Graphic elements</h2>
+                            <p>
+                                The algorithms follow Sedgewick &amp; Wayne, <i>Algorithms</i>, 4th edition, section 3.3. Every step of an animation is described above the tree.
+                            </p>
+                            <table class="instructions">
+                                <thead>
+                                    <tr>
+                                        <th class="meaning">Graphic</th>
+                                        <th>Description</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="meaning">2-node / 3-node</td>
+                                        <td>
+                                            A node with one key and two children or with two keys and three children. All leaves are at the same depth.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="meaning">Highlighted node</td>
+                                        <td>
+                                            Yellow nodes are those the current step works with.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="meaning">Temporary 4-node</td>
+                                        <td>
+                                            A red node with three keys. It appears when a key is inserted into a 3-node or when two 2-nodes are merged during deletion, and it is split by moving its middle key up to the parent.
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td class="meaning">Delete</td>
+                                        <td>
+                                            On the way down the search never descends into a 2-node: the child borrows a key from a sibling 3-node or merges with a sibling 2-node and a parent key. Temporary 4-nodes are split on the way back up.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                    </div>  
+                    <div class="clear"></div> 
+                </div>  
+                <!-- end content -->  
+                <div class="clear" style="height:40px"></div> 
+            </div>  
+            <!-- end container --> 
+        </div>  
+        <div id="bottomWrapper">  
+            <div id="bottom-links"> 
+                <div style="padding-top:20px"> 
+                    <!-- 
+                        DO NOT REMOVE OR MODIFY THE FOOTER LINK BELOW.
+                        If you want to remove this link please make a 10 dollars donation at www.dotemplate.com
+                    -->  
+                    <a href="http://www.dotemplate.com" shape="rect">Templates</a> maker
+                </div> 
+            </div> 
+        </div> 
+    </body>
+</html>

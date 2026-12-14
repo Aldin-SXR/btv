@@ -17,7 +17,17 @@ btv = {
     /**
      * @namespace Binary Heap
      */
-    bh: {}    
+    bh: {},
+
+    /**
+     * @namespace 2-3 Tree
+     */
+    tt: {},
+
+    /**
+     * @namespace Left-leaning Red-Black Tree
+     */
+    rb: {}
 };
 
 

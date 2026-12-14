@@ -1182,3 +1182,172 @@ btv.BinaryHeapController.prototype.heapSortButton = function() {
     // execute alg
     this.doAlgorithm(alg);
 }
+
+
+////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////
+
+
+
+/**
+ * @class Controller for balanced search trees animated by btv.StepVisualiser.
+ *
+ * @abstract
+ * @constructor
+ * @param {HTMLDivElement} controlsDiv
+ * @param {HTMLDivElement} treeDiv
+ * @param {btv.TwoThreeTree|btv.RedBlackTree} tree
+ * @param {Function} Visualiser Constructor of a btv.StepVisualiser.
+ * @param {String} prefix Prefix of element ids.
+ * @param {Object[]} operations Items {name, label, alg, value} where value tells if the operation needs an input value.
+ * @extends btv.AbstractController
+ */
+btv.StepTreeController = function(controlsDiv, treeDiv, tree, Visualiser, prefix, operations) {
+
+    this.tree = tree;
+    this.prefix = prefix;
+    this.operations = operations;
+
+    btv.AbstractController.call(this, controlsDiv, treeDiv);
+
+    this.visualiser = new Visualiser(this.visualiser.panel);
+
+    var html = '<div id="algorithmsLegend" class="legend">Algorithms</div>' +
+    '<div class="item">' +
+    '<form id="' + prefix + 'RandomForm" action="javascript:btv.controller.randomButton()">' +
+    '<input id="' + prefix + 'RandomButton" type="submit" value="Random Tree"/> ' +
+    'min: <input id="' + prefix + 'RandomMinText" type="text" value="0" size="1"/> ' +
+    'max: <input id="' + prefix + 'RandomMaxText" type="text" value="99" size="1"/>' +
+    '</form>' +
+    '</div>';
+
+    for(var i = 0; i < operations.length; i++) {
+        var op = operations[i];
+        html += '<div class="item">' +
+        '<form id="' + prefix + op.name + 'Form" action="javascript:btv.controller.operationButton(' + i + ')">' +
+        '<input id="' + prefix + op.name + 'Button" type="submit" value="' + op.label + '"/>' +
+        (op.value ? ' value: <input id="' + prefix + op.name + 'Text" type="text" size="1"/>' : '') +
+        '</form>' +
+        '</div>';
+    }
+
+    this.controlsDiv.algorithmsDiv.innerHTML = html;
+}
+btv.StepTreeController.jsglExtend(btv.AbstractController);
+
+/**
+ * @override
+ * @protected
+ */
+btv.StepTreeController.prototype.getAlgorithmsButtons = function() {
+    var buttons = [document.getElementById(this.prefix + "RandomButton")];
+    for(var i = 0; i < this.operations.length; i++) {
+        buttons.push(document.getElementById(this.prefix + this.operations[i].name + "Button"));
+    }
+    return buttons;
+}
+
+/**
+ * @public
+ */
+btv.StepTreeController.prototype.randomButton = function() {
+    var minInput = document.getElementById(this.prefix + "RandomMinText");
+    var maxInput = document.getElementById(this.prefix + "RandomMaxText");
+
+    var min = parseInt(minInput.value);
+    if(btv.AbstractController.isNumber(min) == false) {
+        minInput.value = "";
+        minInput.focus();
+        return;
+    }
+
+    var max = parseInt(maxInput.value);
+    if(btv.AbstractController.isNumber(max) == false) {
+        maxInput.value = "";
+        maxInput.focus();
+        return;
+    }
+
+    if(min > max) {
+        alert("Minimum is greather than maximum.");
+        return;
+    }
+
+    this.doAlgorithm(new btv.RandomStepTreeAlg(this.tree, this.visualiser, min, max));
+}
+
+/**
+ * @public
+ * @param {Number} index Index of the operation.
+ */
+btv.StepTreeController.prototype.operationButton = function(index) {
+    var op = this.operations[index];
+
+    if(!op.value) {
+        this.doAlgorithm(new op.alg(this.tree, this.visualiser));
+        return;
+    }
+
+    var valueInput = document.getElementById(this.prefix + op.name + "Text");
+    var value = parseFloat(valueInput.value);
+    valueInput.value = "";
+    valueInput.focus();
+
+    if(btv.AbstractController.isNumber(value) == false) {
+        return;
+    }
+
+    this.doAlgorithm(new op.alg(this.tree, this.visualiser, value));
+}
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////
+
+
+
+/**
+ * @class Controller for 2-3 tree.
+ *
+ * @public
+ * @constructor
+ * @param {HTMLDivElement} controlsDiv
+ * @param {HTMLDivElement} treeDiv
+ * @extends btv.StepTreeController
+ */
+btv.TwoThreeTreeController = function(controlsDiv, treeDiv) {
+    btv.StepTreeController.call(this, controlsDiv, treeDiv, new btv.TwoThreeTree(), btv.TwoThreeVisualiser, "TT", [
+        {name: "Insert", label: "Insert", alg: btv.tt.InsertAlg, value: true},
+        {name: "Find", label: "Find", alg: btv.tt.FindAlg, value: true},
+        {name: "Delete", label: "Delete", alg: btv.tt.DeleteAlg, value: true}
+    ]);
+}
+btv.TwoThreeTreeController.jsglExtend(btv.StepTreeController);
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////
+
+
+
+/**
+ * @class Controller for left-leaning red-black tree.
+ *
+ * @public
+ * @constructor
+ * @param {HTMLDivElement} controlsDiv
+ * @param {HTMLDivElement} treeDiv
+ * @extends btv.StepTreeController
+ */
+btv.RedBlackTreeController = function(controlsDiv, treeDiv) {
+    btv.StepTreeController.call(this, controlsDiv, treeDiv, new btv.RedBlackTree(), btv.RedBlackVisualiser, "RB", [
+        {name: "Insert", label: "Insert", alg: btv.rb.InsertAlg, value: true},
+        {name: "Find", label: "Find", alg: btv.rb.FindAlg, value: true},
+        {name: "Delete", label: "Delete", alg: btv.rb.DeleteAlg, value: true},
+        {name: "DeleteMin", label: "Delete Min", alg: btv.rb.DeleteMinAlg, value: false},
+        {name: "DeleteMax", label: "Delete Max", alg: btv.rb.DeleteMaxAlg, value: false}
+    ]);
+}
+btv.RedBlackTreeController.jsglExtend(btv.StepTreeController);

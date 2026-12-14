@@ -2730,3 +2730,162 @@ btv.bh.HeapSortAlg.prototype.redo = function() {
 btv.bh.HeapSortAlg.prototype.toString = function() {
     return "heapSort()";
 }
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////
+
+
+
+/**
+ * @class Algorithm on a balanced search tree, animated as a sequence of recorded steps.
+ *
+ * @constructor
+ * @abstract
+ * @param {btv.TwoThreeTree|btv.RedBlackTree} tree
+ * @param {btv.StepVisualiser} visualiser
+ * @param {Number} [value]
+ * @extends btv.AbstractAlgorithm
+ */
+btv.StepAlgorithm = function(tree, visualiser, value) {
+    this.tree = tree;
+    this.treeCopy = tree.clone();
+    this.visualiser = visualiser;
+    this.value = value;
+    this.isSubalgorithm = false;
+    this.startAnimationListeners = new jsgl.util.ArrayList();
+    this.endAnimationListeners = new jsgl.util.ArrayList();
+    this.redoCalls = 0;
+}
+btv.StepAlgorithm.jsglExtend(btv.AbstractAlgorithm);
+
+btv.StepAlgorithm.prototype.redo = function() {
+    var tree = this.tree;
+    var visualiser = this.visualiser;
+    var result;
+
+    this.redoCalls++;
+    visualiser.animateStart(this);
+    visualiser.animateDrawStep(tree.toObject(), this.toString());
+
+    tree.tracer = function(message, nodes, token) {
+        visualiser.animateDrawStep(tree.toObject(nodes, token), message);
+    };
+    try {
+        result = this.execute();
+    } finally {
+        tree.tracer = null;
+    }
+
+    visualiser.animateDrawStep(tree.toObject(), this.toString() + " done");
+    visualiser.animateEnd(this);
+
+    return result;
+}
+
+btv.StepAlgorithm.prototype.undo = function() {
+    this.tree.root = this.treeCopy.clone().root;
+}
+
+btv.StepAlgorithm.prototype.execute = function() {
+    throw new btv.AlgorithmException("Abstract function");
+}
+
+/**
+ * Defines a step algorithm class.
+ *
+ * @param {String} name Name shown in the history.
+ * @param {Function} execute Performs the operation on this.tree.
+ * @param {Boolean} hasValue
+ * @returns {Function}
+ */
+btv.StepAlgorithm.define = function(name, execute, hasValue) {
+    var Alg = function(tree, visualiser, value) {
+        btv.StepAlgorithm.call(this, tree, visualiser, value);
+    };
+    Alg.jsglExtend(btv.StepAlgorithm);
+    Alg.prototype.execute = execute;
+    Alg.prototype.toString = function() {
+        return hasValue ? name + "(value: " + this.value + ")" : name + "()";
+    };
+    return Alg;
+}
+
+/**
+ * Random tree built by inserting distinct random keys from the interval [min, max].
+ * The same keys are used when the algorithm is redone.
+ *
+ * @constructor
+ * @param {btv.TwoThreeTree|btv.RedBlackTree} tree
+ * @param {btv.StepVisualiser} visualiser
+ * @param {Number} min
+ * @param {Number} max
+ * @extends btv.StepAlgorithm
+ */
+btv.RandomStepTreeAlg = function(tree, visualiser, min, max) {
+    btv.StepAlgorithm.call(this, tree, visualiser);
+    this.min = min;
+    this.max = max;
+    this.randomKeys = null;
+}
+btv.RandomStepTreeAlg.jsglExtend(btv.StepAlgorithm);
+
+btv.RandomStepTreeAlg.prototype.redo = function() {
+    if(this.randomKeys === null) {
+        var count = Math.min(btv.getRandomInt(6, 12), this.max - this.min + 1);
+        this.randomKeys = [];
+        while(this.randomKeys.length < count) {
+            var key = btv.getRandomInt(this.min, this.max);
+            if(this.randomKeys.indexOf(key) === -1) {
+                this.randomKeys.push(key);
+            }
+        }
+    }
+
+    this.redoCalls++;
+    this.tree.root = null;
+    for(var i = 0; i < this.randomKeys.length; i++) {
+        this.tree.insert(this.randomKeys[i]);
+    }
+
+    this.visualiser.animateStart(this);
+    this.visualiser.animateDrawStep(this.tree.toObject(), this.toString());
+    this.visualiser.animateEnd(this);
+}
+
+btv.RandomStepTreeAlg.prototype.toString = function() {
+    return "random(" + (this.randomKeys === null ? "" : this.randomKeys.join(", ")) + ")";
+}
+
+btv.tt.InsertAlg = btv.StepAlgorithm.define("insert", function() {
+    return this.tree.insert(this.value);
+}, true);
+
+btv.tt.FindAlg = btv.StepAlgorithm.define("find", function() {
+    return this.tree.get(this.value) !== null;
+}, true);
+
+btv.tt.DeleteAlg = btv.StepAlgorithm.define("delete", function() {
+    return this.tree.remove(this.value);
+}, true);
+
+btv.rb.InsertAlg = btv.StepAlgorithm.define("insert", function() {
+    return this.tree.insert(this.value);
+}, true);
+
+btv.rb.FindAlg = btv.StepAlgorithm.define("find", function() {
+    return this.tree.get(this.value) !== null;
+}, true);
+
+btv.rb.DeleteAlg = btv.StepAlgorithm.define("delete", function() {
+    return this.tree.remove(this.value);
+}, true);
+
+btv.rb.DeleteMinAlg = btv.StepAlgorithm.define("deleteMin", function() {
+    return this.tree.deleteMin();
+}, false);
+
+btv.rb.DeleteMaxAlg = btv.StepAlgorithm.define("deleteMax", function() {
+    return this.tree.deleteMax();
+}, false);

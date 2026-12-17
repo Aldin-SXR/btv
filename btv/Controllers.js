@@ -1322,6 +1322,24 @@ btv.TwoThreeTreeController = function(controlsDiv, treeDiv) {
         {name: "Find", label: "Find", alg: btv.tt.FindAlg, value: true},
         {name: "Delete", label: "Delete", alg: btv.tt.DeleteAlg, value: true}
     ]);
+
+    // Which key replaces a deleted internal key (lecture: either may be used).
+    var item = document.createElement("div");
+    item.className = "item";
+    item.innerHTML = 'internal key: replace with ' +
+        '<label><input type="radio" name="TTReplacement" id="TTPredecessorRadio" value="predecessor" checked="checked"/> predecessor</label> ' +
+        '<label><input type="radio" name="TTReplacement" id="TTSuccessorRadio" value="successor"/> successor</label>';
+    var deleteForm = document.getElementById("TTDeleteForm");
+    deleteForm.parentNode.parentNode.insertBefore(item, deleteForm.parentNode.nextSibling);
+
+    var tree = this.tree;
+    var radios = item.getElementsByTagName("input");
+    for(var i = 0; i < radios.length; i++) {
+        radios[i].onclick = function() {
+            tree.replacement = this.value;
+        };
+    }
+    tree.replacement = "predecessor";
 }
 btv.TwoThreeTreeController.jsglExtend(btv.StepTreeController);
 

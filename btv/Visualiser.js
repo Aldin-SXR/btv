@@ -1861,6 +1861,10 @@ btv.TwoThreeVisualiser = function(panel) {
 
     this.overflowFill = new jsgl.fill.SolidFill();
     this.overflowFill.setColor("#f6c1bb");
+
+    // A node left without keys during a deletion, before it is repaired.
+    this.emptyFill = new jsgl.fill.SolidFill();
+    this.emptyFill.setColor("#d9d9d9");
 }
 btv.TwoThreeVisualiser.jsglExtend(btv.StepVisualiser);
 
@@ -1868,6 +1872,15 @@ btv.TwoThreeVisualiser.prototype.layoutTree = function(root, scene) {
     var nextLeft = 0;
     var levels = 0;
     var gap = this.leafGap;
+    var markEmpty = function(node) {
+        node.empty = node.keys.length === 0;
+        if(node.empty) {
+            node.keys = [""];
+        }
+        node.children.forEach(markEmpty);
+    };
+    markEmpty(root);
+
     var place = function(node, depth) {
         node.depth = depth;
         levels = Math.max(levels, depth + 1);
@@ -1913,6 +1926,9 @@ btv.TwoThreeVisualiser.prototype.layoutTree = function(root, scene) {
             }
             collect(node.children[i]);
         }
+        if(node.empty && node.children.length > 0) {
+            visualiser.addKeyItem(scene, node, 0);
+        }
         for(var k = node.children.length === 0 ? 0 : node.keys.length; k < node.keys.length; k++) {
             visualiser.addKeyItem(scene, node, k);
         }
@@ -1923,6 +1939,16 @@ btv.TwoThreeVisualiser.prototype.layoutTree = function(root, scene) {
     var h = keyHeight/2;
     for(var n = 0; n < scene.nodes.length; n++) {
         var node = scene.nodes[n];
+        if(node.empty && node.children.length === 1) {
+            var only = node.children[0];
+            var onlyMiddle = Math.floor(only.keys.length/2);
+            var onlyEven = only.keys.length % 2 === 0;
+            scene.edges.push(btv.StepVisualiser.edge(
+                node.items[0], 0, h,
+                only.items[onlyEven ? onlyMiddle - 1 : onlyMiddle], onlyEven ? w : 0, -h,
+                "#1d1b19", 2));
+            continue;
+        }
         for(var i = 0; i < node.children.length; i++) {
             var child = node.children[i];
             var last = i === node.keys.length;
@@ -1941,7 +1967,7 @@ btv.TwoThreeVisualiser.prototype.layoutTree = function(root, scene) {
 btv.TwoThreeVisualiser.prototype.addKeyItem = function(scene, node, k) {
     node.items[k] = {
         key: node.keys[k],
-        fill: node.keys.length > 2 ? this.overflowFill : node.highlighted ? this.highlightFill : this.circleFill,
+        fill: node.empty ? this.emptyFill : node.keys.length > 2 ? this.overflowFill : node.highlighted ? this.highlightFill : this.circleFill,
         x: node.left + (k + 0.5)*scene.keyWidth,
         y: node.top + scene.keyHeight/2
     };

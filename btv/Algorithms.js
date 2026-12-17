@@ -2866,9 +2866,30 @@ btv.tt.FindAlg = btv.StepAlgorithm.define("find", function() {
     return this.tree.get(this.value) !== null;
 }, true);
 
-btv.tt.DeleteAlg = btv.StepAlgorithm.define("delete", function() {
-    return this.tree.remove(this.value);
-}, true);
+/**
+ * Deletes a key from a 2-3 tree. An internal key is replaced by its in-order predecessor or
+ * successor, as chosen on the page when the deletion was made (tree.replacement then); undo
+ * and redo replay the same choice.
+ */
+btv.tt.DeleteAlg = function(tree, visualiser, value) {
+    btv.StepAlgorithm.call(this, tree, visualiser, value);
+    this.replacement = tree.replacement;
+}
+btv.tt.DeleteAlg.jsglExtend(btv.StepAlgorithm);
+
+btv.tt.DeleteAlg.prototype.execute = function() {
+    var chosen = this.tree.replacement;
+    this.tree.replacement = this.replacement;
+    try {
+        return this.tree.remove(this.value);
+    } finally {
+        this.tree.replacement = chosen;
+    }
+}
+
+btv.tt.DeleteAlg.prototype.toString = function() {
+    return "delete(value: " + this.value + ", " + this.replacement + ")";
+}
 
 btv.rb.InsertAlg = btv.StepAlgorithm.define("insert", function() {
     return this.tree.insert(this.value);

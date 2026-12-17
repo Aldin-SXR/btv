@@ -1168,101 +1168,74 @@ function split(tree, node, parent) {
                                 <div class="subsection">
                                     <h3 id="tt_delete" class="anchor">Delete</h3>
                                     <p>
-                                        On the way down the search never enters a 2-node: the child borrows a key from a sibling 3-node through the parent, or it is merged with a sibling 2-node and the parent key between them into a temporary 4-node. The key is then removed from a leaf (an internal key is first replaced with its successor). Temporary 4-nodes are split on the way back up. Merging the only key of the root shrinks the height.
-                                    </p>
+                                        Delete removes the key from a leaf; an internal key is first replaced by its in-order predecessor (the largest key in the subtree to its left) or successor (the smallest key in the subtree to its right), as chosen on the page. A leaf left with one key needs no repair. An empty leaf borrows a key from an adjacent 3-node sibling through the parent (the left sibling first). If no sibling can give a key, the empty node, a sibling 2-node and the parent key between them merge into a 3-node (the first child merges with its right sibling, every other child with its left one). A parent left empty is repaired the same way one level higher; an empty root is replaced by its only child, which is the only way the height shrinks.</p>
                                     <pre class="prettyprint">
-/**
- * @param {TwoThreeTree} tree
- * @param {Number} key The key has to be in the tree.
- */
 function remove(tree, key) {
-    removeRec(tree, tree.root, key);
+    var path = [];      // ancestors of node, the parent last
+    var node = tree.root;
+    while(node.keys.indexOf(key) == -1) { // search, as in find
+        path.push(node);
+        node = node.children[childIndex(node, key)];
+    }
 
-    if(tree.root.keys.length == 0) {
-        tree.root = null; // the last key was removed
-    } else if(tree.root.keys.length == 3) {
-        split(tree, tree.root, null);
+    var leaf = node;
+    if(!node.isLeaf()) { // internal key: replace it with its predecessor or successor
+        var j = node.keys.indexOf(key);
+        var subtree = tree.replacement == "predecessor" ? node.children[j] : node.children[j + 1];
+        path.push(node);
+        leaf = subtree; // walk to the largest (predecessor) or smallest (successor) key
+        while(!leaf.isLeaf()) {
+            path.push(leaf);
+            leaf = tree.replacement == "predecessor" ? leaf.children[leaf.children.length - 1] : leaf.children[0];
+        }
+        key = tree.replacement == "predecessor" ? leaf.keys[leaf.keys.length - 1] : leaf.keys[0];
+        node.keys[j] = key;
+    }
+
+    leaf.keys.remove(key);
+    if(leaf.keys.length == 0) {
+        repair(tree, leaf, path); // a 3-node leaf keeps a key: no repair
     }
 }
 
 /**
- * Never descends into a 2-node, so a key can be removed from a leaf directly.
- *
- * @param {TwoThreeTree} tree
- * @param {TwoThreeNode} node
- * @param {Number} key
+ * Repairs the empty node; path holds its ancestors, the parent last.
  */
-function removeRec(tree, node, key) {
-    var j, c;
-
-    while(true) {
-        if(isLeaf(node)) {
-            node.keys.splice(node.keys.indexOf(key), 1);
+function repair(tree, node, path) {
+    while(node.keys.length == 0) {
+        if(path.length == 0) { // the root is empty
+            tree.root = node.isLeaf() ? null : node.children[0]; // the height shrinks
             return;
         }
+        var parent = path.pop();
+        var c = parent.children.indexOf(node);
+        var left = c > 0 ? parent.children[c - 1] : null;
+        var right = c < parent.children.length - 1 ? parent.children[c + 1] : null;
 
-        j = node.keys.indexOf(key);
-        c = j == -1 ? childIndex(node, key) : j + 1; // key found: continue to its right subtree
-
-        if(node.children[c].keys.length &gt; 1) {
-            break; // child is not a 2-node
+        if(left != null && left.keys.length == 2) { // borrow from the left sibling
+            node.keys.insertFirst(parent.keys[c - 1]);  // the separator moves down
+            parent.keys[c - 1] = left.keys.removeLast(); // the sibling's largest key moves up
+            if(!left.isLeaf()) node.children.insertFirst(left.children.removeLast());
+            return;
         }
-
-        fixChild(node, c); // may move the key, so look for it again
-
-        if(node == tree.root &amp;&amp; node.keys.length == 0) { // the height shrinks
-            tree.root = node.children[0];
-            node = tree.root;
+        if(right != null && right.keys.length == 2) { // borrow from the right sibling
+            node.keys.insertLast(parent.keys[c]);         // the separator moves down
+            parent.keys[c] = right.keys.removeFirst();    // the sibling's smallest key moves up
+            if(!right.isLeaf()) node.children.insertLast(right.children.removeFirst());
+            return;
         }
-    }
-
-    var child = node.children[c];
-    if(j == -1) {
-        removeRec(tree, child, key);
-    } else { // replace the key with its successor and remove the successor
-        var successor = child;
-        while(!isLeaf(successor)) {
-            successor = successor.children[0];
+        if(left != null) { // merge with the left sibling: its separator comes down
+            left.keys.insertLast(parent.keys[c - 1]);
+            left.children = left.children.concat(node.children);
+            parent.keys.removeAt(c - 1);
+            parent.children.removeAt(c);
+        } else {           // the first child merges with its right sibling
+            right.keys.insertFirst(parent.keys[c]);
+            right.children = node.children.concat(right.children);
+            parent.keys.removeAt(c);
+            parent.children.removeAt(c);
         }
-        node.keys[j] = successor.keys[0];
-        removeRec(tree, child, node.keys[j]);
-    }
-
-    if(child.keys.length == 3) {
-        split(tree, child, node);
-    }
-}
-
-/**
- * Turns the 2-node child at index c into a 3-node or a temporary 4-node.
- *
- * @param {TwoThreeNode} node
- * @param {Number} c
- */
-function fixChild(node, c) {
-    var child = node.children[c];
-    var left = c &gt; 0 ? node.children[c - 1] : null;
-    var right = c &lt; node.children.length - 1 ? node.children[c + 1] : null;
-
-    if(right != null &amp;&amp; right.keys.length &gt; 1) { // borrow from the right sibling
-        child.keys.push(node.keys[c]);
-        node.keys[c] = right.keys.shift();
-        if(!isLeaf(right)) {
-            child.children.push(right.children.shift());
-        }
-    } else if(left != null &amp;&amp; left.keys.length &gt; 1) { // borrow from the left sibling
-        child.keys.unshift(node.keys[c - 1]);
-        node.keys[c - 1] = left.keys.pop();
-        if(!isLeaf(left)) {
-            child.children.unshift(left.children.pop());
-        }
-    } else { // merge with a 2-node sibling and the key between them
-        var i = right != null ? c : c - 1;
-        var a = node.children[i];
-        var b = node.children[i + 1];
-        var merged = new TwoThreeNode(a.keys.concat([node.keys[i]], b.keys), a.children.concat(b.children));
-        node.keys.splice(i, 1);
-        node.children.splice(i, 2, merged);
+        node = parent; // the parent lost a key: repair it if it is empty
     }
 }</pre>
                                 </div>

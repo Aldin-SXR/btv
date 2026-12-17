@@ -173,6 +173,8 @@ test("random nodes from random tree", function() {
         }        
         
         var va = getValueArray(tree.toArray());
+        var countBefore = tree.getCount();
+        visualiser.redrawTree(tree); // as after the inserts' animations (see below)
         
         var nodes = new Array();
         for(j = 0; j < multiplier[i]; j++) {
@@ -181,13 +183,18 @@ test("random nodes from random tree", function() {
             } while(nodes[j] == null);
             alg = new btv.bst.DeleteAlg(tree, visualiser, nodes[j], false);
             alg.redo();
+            // The page never starts an operation before the last one's animation has run (or was
+            // skipped, which redraws the tree). Do the same: the node and edge drawings the next
+            // delete uses are only (re)created while an animation plays or on a redraw.
+            visualiser.redrawTree(tree);
         }
         
         var nva = getValueArray(tree.toArray());
         
         ok(checkSearchTreeProperty(tree), va + " -> delete: " + getValueArray(nodes) + " -> " + getValueArray(tree.toArray()));
+        // Values can repeat, so check the count: every delete removed exactly one node.
         for(j = 0; j < nodes.length; j++) {
-            ok(nva.indexOf(nodes[j].getValue() == -1), nodes[j].getValue() + " deleted");
+            equal(tree.getCount(), countBefore - nodes.length, nodes[j].getValue() + " deleted");
         }        
     }
 });

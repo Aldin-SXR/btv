@@ -10,6 +10,8 @@ btv.TwoThreeNode.prototype.isLeaf = function() {
 btv.TwoThreeTree = function() {
     this.root = null;
     this.tracer = null;
+    /** Which key replaces a deleted internal key: "predecessor" or "successor". */
+    this.replacement = "predecessor";
 }
 
 btv.TwoThreeTree.prototype.trace = function(message, nodes, token) {
@@ -58,6 +60,7 @@ btv.TwoThreeTree.prototype.clone = function() {
         return new btv.TwoThreeNode(h.keys.slice(), h.children.map(copy));
     };
     var tree = new btv.TwoThreeTree();
+    tree.replacement = this.replacement;
     tree.root = this.root === null ? null : copy(this.root);
     return tree;
 }
@@ -200,99 +203,137 @@ btv.TwoThreeTree.prototype.min = function(h) {
     return h.keys[0];
 }
 
+btv.TwoThreeTree.prototype.max = function(h) {
+    while(!h.isLeaf()) {
+        h = h.children[h.children.length - 1];
+    }
+    return h.keys[h.keys.length - 1];
+}
+
+/**
+ * Deletes a key bottom-up, as in the lecture: an internal key is first replaced by its in-order
+ * predecessor or successor (this.replacement), the key is removed from its leaf, and only a leaf
+ * left empty is repaired, by borrowing from an adjacent 3-node sibling (the left one first) or by
+ * merging with a sibling (the left one, or the right one for a first child). An empty parent is
+ * repaired the same way one level higher; an empty root is replaced by its only child.
+ */
 btv.TwoThreeTree.prototype.remove = function(key) {
     if(!this.contains(key)) {
         this.get(key);
         return false;
     }
 
-    this.removeRec(this.root, key);
-
-    if(this.root.keys.length === 0) {
-        this.root = null;
-        this.trace("the tree is empty");
-    } else if(this.root.keys.length === 3) {
-        this.split(this.root, null);
+    var path = [];
+    var h = this.root;
+    var j;
+    while((j = h.keys.indexOf(key)) === -1) {
+        this.traceCompare(h, key);
+        path.push(h);
+        h = h.children[btv.TwoThreeTree.childIndex(h, key)];
     }
+
+    var leaf = h;
+    if(h.isLeaf()) {
+        this.trace(key + " found in a leaf", [h], {key: key, node: h, sign: "="});
+    } else {
+        var usePredecessor = this.replacement !== "successor";
+        var subtree = h.children[usePredecessor ? j : j + 1];
+        path.push(h);
+        for(leaf = subtree; !leaf.isLeaf(); leaf = leaf.children[usePredecessor ? leaf.children.length - 1 : 0]) {
+            path.push(leaf);
+        }
+        var replacement = usePredecessor ? this.max(subtree) : this.min(subtree);
+        var where = usePredecessor
+            ? "the largest key in its " + (h.keys.length === 1 ? "left" : j === 0 ? "left" : "middle") + " subtree"
+            : "the smallest key in its " + (h.keys.length === 1 ? "right" : j === 0 ? "middle" : "right") + " subtree";
+        this.trace(key + " is in an internal node: its in-order " + (usePredecessor ? "predecessor" : "successor") +
+            " is " + replacement + " (" + where + ")", [h, leaf], {key: key, node: h, sign: "="});
+        h.keys[j] = replacement;
+        this.trace(replacement + " takes the place of " + key + ", and " + replacement + " is now removed from its leaf", [h, leaf]);
+        key = replacement;
+    }
+
+    leaf.keys.splice(leaf.keys.indexOf(key), 1);
+    if(leaf.keys.length > 0) {
+        this.trace("remove " + key + " from the leaf: " + leaf.keys[0] + " is left, no repair is needed", [leaf]);
+        return true;
+    }
+    this.trace("remove " + key + " from the leaf: the leaf is empty, the tree must be repaired", [leaf]);
+
+    this.repair(leaf, path);
     return true;
 }
 
-btv.TwoThreeTree.prototype.removeRec = function(h, key) {
-    var j, c;
-
-    while(true) {
-        if(h.isLeaf()) {
-            h.keys.splice(h.keys.indexOf(key), 1);
-            this.trace("remove " + key + " from the leaf", [h]);
+/**
+ * Repairs the empty node h, whose ancestors are in path (the parent last).
+ */
+btv.TwoThreeTree.prototype.repair = function(h, path) {
+    while(h.keys.length === 0) {
+        if(path.length === 0) {
+            this.root = h.isLeaf() ? null : h.children[0];
+            if(this.root === null) {
+                this.trace("the tree is empty");
+            } else {
+                this.trace("the root is empty: its only child becomes the new root, the height shrinks", [this.root]);
+            }
             return;
         }
 
-        j = h.keys.indexOf(key);
-        if(j === -1) {
-            c = btv.TwoThreeTree.childIndex(h, key);
-            this.traceCompare(h, key);
+        var parent = path.pop();
+        var c = parent.children.indexOf(h);
+        var left = c > 0 ? parent.children[c - 1] : null;
+        var right = c < parent.children.length - 1 ? parent.children[c + 1] : null;
+        var down, up;
+
+        if(left !== null && left.keys.length === 2) {
+            down = parent.keys[c - 1];
+            up = left.keys.pop();
+            h.keys.unshift(down);
+            parent.keys[c - 1] = up;
+            if(!left.isLeaf()) {
+                h.children.unshift(left.children.pop());
+            }
+            this.trace("borrow from the left sibling (a 3-node): " + down + " moves down, " + up + " moves up", [parent, h, left]);
+            return;
+        }
+        if(right !== null && right.keys.length === 2) {
+            down = parent.keys[c];
+            up = right.keys.shift();
+            h.keys.push(down);
+            parent.keys[c] = up;
+            if(!right.isLeaf()) {
+                h.children.push(right.children.shift());
+            }
+            this.trace("borrow from the right sibling (a 3-node): " + down + " moves down, " + up + " moves up", [parent, h, right]);
+            return;
+        }
+
+        var sibling, merged;
+        if(left !== null) {
+            sibling = left;
+            down = parent.keys[c - 1];
+            left.keys.push(down);
+            left.children = left.children.concat(h.children);
+            parent.keys.splice(c - 1, 1);
+            parent.children.splice(c, 1);
         } else {
-            c = j + 1;
-            this.trace(key + " found in an internal node: continue to its right subtree", [h, h.children[c]], {key: key, node: h, sign: "="});
+            sibling = right;
+            down = parent.keys[c];
+            right.keys.unshift(down);
+            right.children = h.children.concat(right.children);
+            parent.keys.splice(c, 1);
+            parent.children.splice(c, 1);
         }
-
-        if(h.children[c].keys.length > 1) {
-            break;
+        merged = sibling.keys.join(" ");
+        var message = "merge with the " + (sibling === left ? "left" : "right") + " sibling (a 2-node): " + down +
+            " comes down, giving the 3-node \"" + merged + "\"";
+        if(parent.keys.length === 0) {
+            message += "; the parent is now empty";
+        } else {
+            message += "; the parent keeps " + parent.keys[0] + ", the repair is done";
         }
-
-        this.fixChild(h, c);
-
-        if(h === this.root && h.keys.length === 0) {
-            this.root = h.children[0];
-            this.trace("the root is empty: the merged node becomes the root, the height shrinks", [this.root]);
-            h = this.root;
-        }
-    }
-
-    var child = h.children[c];
-    if(j === -1) {
-        this.removeRec(child, key);
-    } else {
-        var successor = this.min(child);
-        h.keys[j] = successor;
-        this.trace("replace " + key + " with its successor " + successor, [h]);
-        this.removeRec(child, successor);
-    }
-
-    if(child.keys.length === 3) {
-        this.split(child, h);
-    }
-}
-
-btv.TwoThreeTree.prototype.fixChild = function(h, c) {
-    var child = h.children[c];
-    var left = c > 0 ? h.children[c - 1] : null;
-    var right = c < h.children.length - 1 ? h.children[c + 1] : null;
-
-    if(right !== null && right.keys.length > 1) {
-        var down = h.keys[c];
-        child.keys.push(down);
-        h.keys[c] = right.keys.shift();
-        if(!right.isLeaf()) {
-            child.children.push(right.children.shift());
-        }
-        this.trace("2-node child: borrow from its right sibling (" + down + " moves down, " + h.keys[c] + " moves up)", [h, child, right]);
-    } else if(left !== null && left.keys.length > 1) {
-        var downLeft = h.keys[c - 1];
-        child.keys.unshift(downLeft);
-        h.keys[c - 1] = left.keys.pop();
-        if(!left.isLeaf()) {
-            child.children.unshift(left.children.pop());
-        }
-        this.trace("2-node child: borrow from its left sibling (" + downLeft + " moves down, " + h.keys[c - 1] + " moves up)", [h, child, left]);
-    } else {
-        var i = right !== null ? c : c - 1;
-        var a = h.children[i];
-        var b = h.children[i + 1];
-        var merged = new btv.TwoThreeNode(a.keys.concat([h.keys[i]], b.keys), a.children.concat(b.children));
-        h.keys.splice(i, 1);
-        h.children.splice(i, 2, merged);
-        this.trace("2-node child with 2-node sibling: merge them with " + merged.keys[1] + " into a temporary 4-node", [h, merged]);
+        this.trace(message, [parent, sibling]);
+        h = parent;
     }
 }
 
